@@ -342,9 +342,14 @@ function StudentApp(root, opts={}){
   let S = LS.get('xtree-stu',{room:'',nick:''});
   if(q.get('room')) S.room=q.get('room');
   if(opts.room) S.room=S.room||opts.room;
-  let topic=null, spinsLeft=3, px=BLANK, undo=[], tool='pen', color='R', underlay=false, exIdx=0, curId=null, unsub=null, lastTopic=null;
+  let topic=null, spinsLeft=3, px=BLANK, undo=[], tool='pen', color='R', underlay=false, exIdx=0, editId=null, unsub=null, lastTopic=null, book=[];
+  const bookKey=()=>`xtree-book-${S.room}-${S.nick}`;
+  const loadBook=()=>{book=LS.get(bookKey(),[])};
+  const saveBook=()=>LS.set(bookKey(),book);
+  const BOOK_MAX=3;
 
-  function save(){LS.set('xtree-stu',{room:S.room,nick:S.nick,curId,topicN:topic&&topic.n,px})}
+  function save(){LS.set('xtree-stu',{room:S.room,nick:S.nick})}
+  function home(){loadBook();if(book.length)bookView();else{spinsLeft=3;gachaView()}}
   function head(sub){return `<div class="stu-head"><h1 class="title">우리 반 픽셀 트리</h1><p>${sub}</p></div>`}
 
   /* 1. 입장 */
@@ -362,7 +367,7 @@ function StudentApp(root, opts={}){
       if(isBad(nick))return toast('다른 닉네임을 써 주세요');
       await Store.ready; const meta=await Store.get(`rooms/${room}/meta`);
       if(!meta)return toast('없는 방 번호예요. TV 화면을 다시 확인해 주세요');
-      S.room=room;S.nick=nick;save();gachaView();
+      S.room=room;S.nick=nick;save();home();
     };
   }
 
@@ -394,12 +399,13 @@ function StudentApp(root, opts={}){
   function gachaView(){
     if(unsub){unsub();unsub=null}
     root.innerHTML=`<div class="stu">${head('기계를 돌려 그릴 주제를 뽑아요')}
-      <div class="who"><b>${esc(S.nick)}</b> · 방 ${esc(S.room)} <a href="#" id="chg" style="color:#c9d2f0;margin-left:6px">바꾸기</a></div>
+      <div class="who"><b>${esc(S.nick)}</b> · 방 ${esc(S.room)} <a href="#" id="chg" style="color:#c9d2f0;margin-left:6px">바꾸기</a>${book.length?' · <a href="#" id="toBook" style="color:#c9d2f0">📒 내 그림첩</a>':''}</div>
       <div class="gacha-wrap" id="gw">${machineSVG()}</div>
       ${coinsHTML()}
       <p class="muted" style="color:#c9d2f0;text-align:center">초록 캡슐은 기본 주제, 빨강 캡슐은 상상 주제예요.<br>마음에 안 들면 두 번까지 다시 뽑을 수 있어요.</p>
       <button class="btn big red spinBtn" id="spin">돌리기!</button></div>`;
     $('#chg',root).onclick=e=>{e.preventDefault();joinView()};
+    if(book.length)$('#toBook',root).onclick=e=>{e.preventDefault();bookView()};
     $('#spin',root).onclick=spin;
   }
   function pickTopic(){let t;do{t=TOPICS[Math.random()*TOPICS.length|0]}while(lastTopic&&t.n===lastTopic.n);return t}
@@ -422,7 +428,7 @@ function StudentApp(root, opts={}){
       <button class="btn white" id="again" ${spinsLeft<=0?'disabled':''}>다시 뽑기 (${spinsLeft})</button></div>
       ${spinsLeft<=0?'<p class="muted" style="margin-top:10px">마지막 뽑기예요. 이 주제로 그려 봐요!</p>':''}</div></div>`);
     document.body.appendChild(ov);requestAnimationFrame(()=>ov.classList.add('open'));
-    $('#ok',ov).onclick=()=>{ov.remove();topic=t;px=BLANK;undo=[];underlay=false;exIdx=0;drawView()};
+    $('#ok',ov).onclick=()=>{ov.remove();topic=t;px=BLANK;undo=[];underlay=false;exIdx=0;editId=null;drawView()};
     $('#again',ov).onclick=()=>{ov.remove();gachaView();setTimeout(spin,200)};
   }
 
@@ -442,7 +448,8 @@ function StudentApp(root, opts={}){
         <button class="btn small white" id="undo">↶ 되돌리기</button>
         <button class="btn small white" id="clr">전체 지우기</button></div>
       <p class="muted" style="color:#c9d2f0;text-align:center;margin-bottom:10px" id="ulTip"></p>
-      <button class="btn big red" id="send">트리에 걸기 🎄</button></div>`;
+      <button class="btn big red" id="send">📒 그림첩에 넣기</button>
+      ${book.length?'<a href="#" id="backBook" style="color:#c9d2f0;margin-top:14px;font-size:14px">그리기 그만두고 그림첩으로</a>':''}</div>`;
     cv=$('#board',root);g=cv.getContext('2d');
     const pal=$('#pal',root);
     PAL_ORDER.forEach(k=>{const d=h(`<div class="sw" style="background:${PAL[k]}" data-c="${k}"></div>`);pal.appendChild(d);d.onclick=()=>{color=k;if(tool==='eraser')tool='pen';syncUI()}});
@@ -451,7 +458,8 @@ function StudentApp(root, opts={}){
     $('#clr',root).onclick=async()=>{if(await ask('그림을 모두 지울까요?')){undo.push(px);px=BLANK;render();save()}};
     $('#exBtn',root).onclick=toggleEx;
     $('#ulBtn',root).onclick=()=>{underlay=!underlay;syncUI();render()};
-    $('#send',root).onclick=send;
+    $('#send',root).onclick=putInBook;
+    const bb=$('#backBook',root);if(bb)bb.onclick=async e=>{e.preventDefault();if(await ask(editId?'고친 내용은 저장되지 않아요. 그림첩으로 갈까요?':'지금 그림은 저장되지 않아요. 그림첩으로 갈까요?'))bookView()};
     sizeBoard();addEventListener('resize',sizeBoard);
     cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);const i=cellAt(e);if(i<0)return;undo.push(px);if(undo.length>60)undo.shift();
       if(tool==='fill'){fill(i);render();save();return}painting=true;lastCell=-1;paint(i)};
@@ -493,53 +501,74 @@ function StudentApp(root, opts={}){
     const c=ornamentCanvas(curEx(),8);c.style.width=c.style.height='104px';$('#exC',pop).appendChild(c);
     if(n>1){$('#exP',pop).onclick=()=>{exIdx=(exIdx+n-1)%n;toggleEx();toggleEx();render()};$('#exN',pop).onclick=()=>{exIdx=(exIdx+1)%n;toggleEx();toggleEx();render()}}
   }
-  async function send(){
+  function putInBook(){
     const filled=[...px].filter((c,i)=>MASK[i]&&c!=='.').length;
     if(filled<12)return toast('조금 더 그려 볼까요? (12칸 이상)');
-    
-    $('#send',root).disabled=true;
-    curId=Store.push(`rooms/${S.room}/pending`,{nick:S.nick,topic:topic.n,lv:topic.lv,px,ts:Date.now(),status:'pending'});
-    SFX.send();save();waitView();
+    loadBook();
+    if(editId){const it=book.find(b=>b.id===editId);if(it){it.px=px;delete it.sentId}}
+    else{if(book.length>=BOOK_MAX)return toast('그림첩이 가득 찼어요');book.push({id:uid(),topic:topic.n,lv:topic.lv,px})}
+    saveBook();SFX.send();editId=null;bookView();
   }
 
-  /* 4. 승인 기다리기 */
-  function waitView(){
-    root.innerHTML=`<div class="stu">${head('')}<div class="panel waitCard" id="wc"></div></div>`;
-    const wc=$('#wc',root);
-    const c=ornamentCanvas(px,10);c.style.width=c.style.height='160px';
-    if(unsub)unsub();
-    unsub=Store.on(`rooms/${S.room}/pending/${curId}/status`,st=>{
-      wc.innerHTML='';
-      if(st==='approved'){
-        SFX.hang();const sc=stickerCanvas(px,10);sc.style.width=sc.style.height='190px';c.replaceWith?0:0;c.__s=sc;
-        wc.innerHTML=`<h2 class="title">트리에 걸렸어요! 🎄</h2><p class="muted">TV 화면에서 내 장식을 찾아보세요.</p>`;
-        wc.insertBefore(c.__s,wc.children[1]);c.__s.classList.add('bob');c.__s.style.imageRendering='pixelated';c.__s.style.display='block';c.__s.style.margin='10px auto';
-        const w=h(`<button class="btn white" style="margin-top:10px;display:block;margin-inline:auto">🖼️ 우리 반 트리 배경화면 받기</button>`);wc.appendChild(w);w.onclick=()=>wallpaperDialog(S.room);
-        const b=h(`<button class="btn big red" style="margin-top:12px">하나 더 그리기</button>`);wc.appendChild(b);
-        b.onclick=()=>{curId=null;topic=null;spinsLeft=3;px=BLANK;save();gachaView()};
-      }else if(st==='rejected'){
-        wc.innerHTML=`<h2 class="title">조금만 더 다듬어 볼까요?</h2><p class="muted">선생님이 다시 그려 달라고 했어요. 그림은 그대로 남아 있어요.</p>`;
-        wc.insertBefore(c,wc.children[1]);
-        const b=h(`<button class="btn big red" style="margin-top:10px">다시 그리기</button>`);wc.appendChild(b);
-        b.onclick=()=>{curId=null;save();drawView()};
-      }else if(st==='pending'){
-        wc.innerHTML=`<h2 class="title">선생님이 확인하고 있어요<span class="dots"></span></h2><p class="muted">확인이 끝나면 트리에 걸려요.</p>`;
-        wc.insertBefore(c,wc.children[1]);c.classList.add('bob');
-      }else{ // 지워진 경우
-        curId=null;save();gachaView();
-      }
-    });
+  /* 4. 내 그림첩 */
+  function bookView(){
+    loadBook();if(unsub){unsub();unsub=null}
+    root.innerHTML=`<div class="stu">${head('그린 장식 중 하나를 골라 트리에 걸어요')}
+      <div class="who"><b>${esc(S.nick)}</b> · 방 ${esc(S.room)}</div>
+      <div class="panel" style="width:100%"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b class="title" style="font-size:18px">📒 내 그림첩 <span id="bn"></span></b><span class="muted" id="quota"></span></div>
+      <div id="bookList" style="display:flex;flex-direction:column;gap:10px"></div></div>
+      <div style="display:flex;flex-direction:column;gap:10px;align-items:center;margin-top:16px;width:100%">
+      <button class="btn big red" id="more"></button><div id="wpWrap"></div></div></div>`;
+    let pend={},meta={},prev=null;
+    const draw=()=>{
+      const per=meta.perPerson||1;
+      const mine=Object.entries(pend).filter(([,v])=>v.nick===S.nick&&(v.status==='pending'||v.status==='approved'));
+      const used=mine.length,left=Math.max(0,per-used);
+      $('#bn',root).textContent=`(${book.length}/${BOOK_MAX})`;
+      $('#quota',root).textContent=`걸 수 있는 장식 ${left}개 남음`;
+      const list=$('#bookList',root);list.innerHTML='';
+      if(!book.length)list.innerHTML='<p class="muted">아직 그린 그림이 없어요.</p>';
+      book.forEach(it=>{
+        const st=it.sentId&&pend[it.sentId]?pend[it.sentId].status:null;
+        if(prev&&it.sentId&&prev[it.sentId]!==st&&st==='approved'){SFX.hang();toast('트리에 걸렸어요! 🎄')}
+        const row=h(`<div style="display:flex;gap:12px;align-items:center;background:#fff;border:3px solid var(--ink);padding:8px">
+          <div class="cvb" style="flex:0 0 auto"></div><div style="flex:1;min-width:0"><div style="font-size:15px;word-break:keep-all">${it.lv===2?'★★':'★'} ${esc(it.topic)}</div>
+          <div class="muted st" style="margin:3px 0 7px"></div><div class="acts" style="display:flex;gap:6px;flex-wrap:wrap"></div></div></div>`);
+        const c=st==='approved'?stickerCanvas(it.px,5):ornamentCanvas(it.px,5);c.style.width=c.style.height='80px';c.style.imageRendering='pixelated';$('.cvb',row).appendChild(c);
+        const acts=$('.acts',row),stEl=$('.st',row);
+        const btn=(t,cls,fn)=>{const b=h(`<button class="btn small ${cls}">${t}</button>`);b.onclick=fn;acts.appendChild(b);return b};
+        if(st==='approved'){stEl.textContent='🎄 트리에 걸렸어요';row.style.background='#eaf7e6'}
+        else if(st==='pending'){stEl.innerHTML='선생님이 확인하고 있어요<span class="dots"></span>';row.style.background='#fff8dc'}
+        else{
+          if(st==='rejected'){stEl.textContent='✏️ 선생님이 다시 그려 달래요';row.style.background='#ffecec'}
+          if(left>0)btn('🎄 이걸로 걸기','green',()=>send(it));
+          btn('고치기','white',()=>{topic=TOPICS.find(t=>t.n===it.topic)||{n:it.topic,lv:it.lv,ex:[BLANK]};px=it.px;undo=[];underlay=false;exIdx=0;editId=it.id;drawView()});
+        }
+        if(st!=='pending')btn('지우기','white',async()=>{if(await ask(st==='approved'?'그림첩에서만 지워요. 트리의 장식은 그대로예요.':'이 그림을 지울까요?')){loadBook();book=book.filter(b=>b.id!==it.id);saveBook();draw()}});
+        list.appendChild(row);
+      });
+      prev=Object.fromEntries(Object.entries(pend).map(([k,v])=>[k,v.status]));
+      const more=$('#more',root);more.textContent=book.length>=BOOK_MAX?'그림첩이 가득 찼어요':`✏️ 하나 더 그리기 (${book.length}/${BOOK_MAX})`;more.disabled=book.length>=BOOK_MAX;
+      more.onclick=()=>{spinsLeft=3;lastTopic=null;gachaView()};
+      const wp=$('#wpWrap',root);wp.innerHTML='';if(used>0&&mine.some(([,v])=>v.status==='approved')){const w=h(`<button class="btn white">🖼️ 우리 반 트리 배경화면 받기</button>`);w.onclick=()=>wallpaperDialog(S.room);wp.appendChild(w)}
+    };
+    const u1=Store.on(`rooms/${S.room}/pending`,v=>{pend=v||{};draw()});
+    const u2=Store.on(`rooms/${S.room}/meta`,v=>{meta=v||{};draw()});
+    unsub=()=>{u1();u2()};
+  }
+  async function send(it){
+    const [pend,meta]=await Promise.all([Store.get(`rooms/${S.room}/pending`),Store.get(`rooms/${S.room}/meta`)]);
+    const used=Object.values(pend||{}).filter(v=>v.nick===S.nick&&(v.status==='pending'||v.status==='approved')).length;
+    if(used>=((meta&&meta.perPerson)||1))return toast('걸 수 있는 장식을 다 썼어요');
+    if(!(await ask(`「${it.topic}」 그림을 트리에 걸까요? 선생님이 확인한 뒤에 걸려요.`)))return;
+    const id=Store.push(`rooms/${S.room}/pending`,{nick:S.nick,topic:it.topic,lv:it.lv,px:it.px,ts:Date.now(),status:'pending'});
+    loadBook();const b=book.find(x=>x.id===it.id);if(b){b.sentId=id;saveBook()}SFX.send();
   }
 
   /* 이어하기 */
   (async()=>{
     await Store.ready;
-    const saved=LS.get('xtree-stu',{});
-    if(saved.room&&saved.nick&&saved.room===S.room&&saved.curId&&saved.topicN){
-      topic=TOPICS.find(t=>t.n===saved.topicN);px=saved.px||BLANK;curId=saved.curId;
-      if(topic){waitView();return}
-    }
-    if(S.room&&S.nick&&await Store.get(`rooms/${S.room}/meta`))gachaView();else joinView();
+    if(S.room&&S.nick&&await Store.get(`rooms/${S.room}/meta`))home();else joinView();
   })();
   return {resize:()=>sizeBoard()};
 }
@@ -837,7 +866,8 @@ function TeacherApp(root, opts={}){
       ${Store.demo?'<button class="btn small white" id="fake">연습용 그림 5개 보내기</button>':''}</div>
       <div class="panel" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 12px;margin-bottom:12px">
         <span style="font-size:14px">배경화면 문구</span><input class="field" id="cap" maxlength="40" style="flex:1;min-width:180px;font-size:15px;padding:7px 10px">
-        <button class="btn small" id="capSave">저장</button></div>
+        <button class="btn small" id="capSave">저장</button>
+        <span style="font-size:14px;margin-left:8px">한 사람당 장식</span><select class="field" id="per" style="width:auto;font-size:15px;padding:6px 8px"><option value="1">1개</option><option value="2">2개</option><option value="3">3개</option></select></div>
       <div class="tabs"><button class="btn small white tab" data-t="pend">승인 대기 <span id="pc">0</span></button>
       <button class="btn small white tab" data-t="orn">트리에 걸린 장식 <span id="oc">0</span></button>
       <button class="btn small green" id="all">대기 중인 그림 모두 걸기</button></div><div class="cards" id="cards"></div></div>`;
@@ -846,6 +876,8 @@ function TeacherApp(root, opts={}){
     if(Store.demo)$('#fake',root).onclick=fake;
     $('#wp',root).onclick=()=>wallpaperDialog(room);
     Store.get(`rooms/${room}/meta/caption`).then(v=>{$('#cap',root).value=v==null?DEFAULT_CAPTION:v});
+    Store.get(`rooms/${room}/meta/perPerson`).then(v=>{$('#per',root).value=String(v||1)});
+    $('#per',root).onchange=()=>{Store.set(`rooms/${room}/meta/perPerson`,+$('#per',root).value);toast('저장했어요')};
     $('#capSave',root).onclick=()=>{Store.set(`rooms/${room}/meta/caption`,$('#cap',root).value.trim());toast('문구를 저장했어요')};
     unsubs.push(Store.on(`rooms/${room}/pending`,v=>{pend=v||{};render()}));
     unsubs.push(Store.on(`rooms/${room}/ornaments`,v=>{orns=v||{};render()}));
