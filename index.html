@@ -55,7 +55,7 @@ input.field:focus{background:#fffbe3}
 
 /* 뽑기 기계 */
 .gacha-wrap{position:relative;width:min(300px,78vw)}
-.gacha-wrap svg{width:100%;display:block;overflow:visible}
+.gacha-wrap canvas{width:100%;display:block;image-rendering:pixelated}
 #handle{transform-box:fill-box;transform-origin:center}
 .spinning #handle{animation:turn .9s steps(8) 1}
 .spinning #caps{animation:shake .9s steps(2) 1}
@@ -334,6 +334,94 @@ const SFX={spin:()=>beep([[330,.06],[392,.06],[330,.06],[392,.06],[440,.06],[494
     requestAnimationFrame(loop)})();
 })();
 
+
+/* ===================================================================
+   스노볼 뽑기 기계 (픽셀 캔버스)
+   =================================================================== */
+function SnowGlobeMachine(cv){
+  const W=84,H=112,CX=42,CY=40,R=31,CR=4.6;cv.width=W;cv.height=H;const g=cv.getContext('2d');
+  const BY=[[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]];const dth=(x,y)=>BY[y&3][x&3]/16;
+  const lay=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;return c};
+  const px=(gg,x,y,c)=>{gg.fillStyle=c;gg.fillRect(x,y,1,1)};
+  const inG=(x,y,r=R)=>(x+.5-CX)**2+(y+.5-CY)**2<=r*r;
+  // 뒤판: 유리 안쪽
+  const back=lay(),bg=back.getContext('2d');
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(inG(x,y)){const t=((x-CX)*.6+(y-CY))/R*.5+.5+(dth(x,y)-.5)*.25;
+    px(bg,x,y,t<.35?'#c4e1f2':t<.6?'#a9d0e8':t<.82?'#8dbbdb':'#729fc6')}
+  // 앞판: 반사광, 테두리, 뚜껑, 몸통
+  const front=lay(),fg=front.getContext('2d');
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const d=Math.hypot(x+.5-CX,y+.5-CY);
+    if(d<=R&&d>R-1.3)px(fg,x,y,'#2b2118');
+    else if(d<=R-1.3&&d>R-2.6){const a=Math.atan2(y+.5-CY,x+.5-CX);if(a<-1.9&&a>-3.0)px(fg,x,y,'#ffffff');else if(a>.3&&a<1.2)px(fg,x,y,'rgba(255,255,255,.55)')}}
+  [[27,20],[26,21],[25,22],[25,23],[24,24],[24,25],[30,18],[31,18]].forEach(([x,y])=>px(fg,x,y,'#ffffff'));
+  [[28,26],[29,25]].forEach(([x,y])=>px(fg,x,y,'rgba(255,255,255,.7)'));
+  // 뚜껑(빨강 돔) + 눈 + 호랑가시
+  for(let y=2;y<12;y++)for(let x=26;x<59;x++){const e=((x+.5-42)/15)**2+((y+.5-12)/8.5)**2;if(e>1)continue;
+    const edge=((x+.5-42)/14)**2+((y+.5-12)/7.5)**2>1;const t=(x-42)/15+(dth(x,y)-.5)*.4;px(fg,x,y,edge?'#2b2118':t<-.45?'#f06a72':t<.35?'#d6303a':'#8e1f2c')}
+  for(let y=1;y<4;y++)for(let x=39;x<46;x++){if((x-42)**2+(y-2.5)**2*1.6<=9)px(fg,x,y,x<41?'#ffe27a':x<44?'#f2c230':'#b8860b')}
+  for(let x=29;x<56;x++){const h=Math.round(1.2+Math.sin(x*.9)*.8+Math.sin(x*2.3)*.5);for(let k=0;k<h;k++)px(fg,x,6-k+(Math.abs(x-42)>10?2:Math.abs(x-42)>6?1:0),k===h-1?'#ffffff':'#e8f1ff')}
+  [[47,7,'#2f9e4f'],[48,7,'#2f9e4f'],[49,8,'#2f9e4f'],[48,8,'#1b5e3a'],[50,8,'#2f9e4f'],[51,9,'#1b5e3a'],[44,8,'#2f9e4f'],[43,9,'#1b5e3a'],[42,9,'#2f9e4f'],[45,8,'#1b5e3a'],
+   [45,6,'#d6303a'],[46,6,'#f06a72'],[46,7,'#8e1f2c'],[45,7,'#d6303a'],[44,6,'#d6303a']].forEach(([x,y,c])=>px(fg,x,y,c));
+  // 목 고리(금색)
+  for(let y=68;y<74;y++)for(let x=19;x<65;x++){const edge=y===68||y===73||x===19||x===64;const t=(x-19)/45;px(fg,x,y,edge?'#2b2118':y===69?'#ffe27a':t<.25?'#ffd54a':t<.75?'#f2c230':'#b8860b')}
+  // 몸통(나무)
+  for(let y=73;y<101;y++)for(let x=13;x<71;x++){const edge=x===13||x===70||y===100;
+    if((y===73||y===100)&&(x===13||x===70))continue;
+    let c;const t=(x-13)/57+(dth(x,y)-.5)*.15;c=t<.2?'#a8754e':t<.7?'#8a5a3b':'#6b4429';if((x-13)%9===0)c='#5e3a22';if(y===74||y===75)c=y===74?'#ffe27a':'#f2c230';if(y===98||y===99)c=y===98?'#f2c230':'#b8860b';
+    px(fg,x,y,edge?'#2b2118':c)}
+  // 앞 명판(금테 + 빨강 + 눈송이)
+  for(let y=78;y<86;y++)for(let x=29;x<56;x++){const edge=y===78||y===85||x===29||x===55;px(fg,x,y,edge?'#b8860b':(y===79?'#e2525b':'#c62a36'))}
+  [[42,79],[42,80],[42,81],[42,82],[42,83],[42,84],[40,81],[41,81],[43,81],[44,81],[39,82],[45,82],[39,80],[45,80],[41,80],[43,80],[41,83],[43,83]].forEach(([x,y])=>px(fg,x,y,'#ffffff'));
+  // 출구
+  for(let y=88;y<98;y++)for(let x=50;x<64;x++){const edge=y===88||x===50||x===63;px(fg,x,y,edge?'#f2c230':y<90?'#05070f':'#141a33')}
+  for(let x=50;x<64;x++)px(fg,x,97,'#b8860b');
+  // 받침대
+  for(let y=101;y<109;y++)for(let x=8;x<76;x++){const edge=y===101||y===108||x===8||x===75;px(fg,x,y,edge?'#2b2118':y===102?'#7a4b2c':y===105?'#f2c230':'#5e3a22')}
+  for(let x=12;x<73;x++)px(fg,x,109,'rgba(0,0,0,.35)');for(let x=16;x<69;x++)px(fg,x,110,'rgba(0,0,0,.2)');
+  // 캡슐 그림
+  const capSpr={};
+  function capSprite(col){if(capSpr[col])return capSpr[col];const c=document.createElement('canvas');c.width=c.height=11;const cg=c.getContext('2d');
+    const dark={'#2f9e4f':'#1b5e3a','#d6303a':'#8e1f2c','#f2c230':'#b8860b'}[col]||'#555';
+    for(let y=0;y<11;y++)for(let x=0;x<11;x++){const d=Math.hypot(x+.5-5.5,y+.5-5.5);if(d>5.4)continue;
+      px(cg,x,y,d>4.4?'#2b2118':y<5?(x<4&&y<3?'#ffffff':(x>6?dark:col)):y===5?'#2b2118':(x>6||y>8?'#d8dde6':'#ffffff'))}
+    px(cg,3,2,'#ffffff');return capSpr[col]=c}
+  const COLS=['#2f9e4f','#d6303a','#2f9e4f','#d6303a','#f2c230'];
+  const caps=Array.from({length:16},(_,i)=>({x:CX+(Math.random()-.5)*36,y:CY+4+Math.random()*20,vx:0,vy:0,c:COLS[i%5]}));
+  const snow=Array.from({length:46},()=>{let x,y;do{x=CX+(Math.random()*2-1)*R;y=CY+(Math.random()*2-1)*R}while(!inG(x,y,R-3));return{x,y,vx:0,vy:.04+Math.random()*.06}});
+  let agit=0,knob=0,knobT=0,drop=null,raf=0,alive=true;
+  function step(){
+    for(const c of caps){c.vy+=.12;if(agit>0){c.vx+=(Math.random()-.5)*1.1;c.vy-=Math.random()*.62;}c.vx*=.96;c.vy*=.96;c.x+=c.vx;c.y+=c.vy;
+      const dx=c.x-CX,dy=c.y-CY,d=Math.hypot(dx,dy),m=R-2.5-CR;if(d>m){const nx=dx/d,ny=dy/d;c.x=CX+nx*m;c.y=CY+ny*m;const vn=c.vx*nx+c.vy*ny;if(vn>0){c.vx-=1.5*vn*nx;c.vy-=1.5*vn*ny}}}
+    for(let k=0;k<3;k++)for(let i=0;i<caps.length;i++)for(let j=i+1;j<caps.length;j++){const a=caps[i],b=caps[j];const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||.01,o=CR*2-d;
+      if(o>0){const nx=dx/d,ny=dy/d;a.x-=nx*o/2;a.y-=ny*o/2;b.x+=nx*o/2;b.y+=ny*o/2;const rv=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(rv<0){a.vx+=rv*nx*.5;a.vy+=rv*ny*.5;b.vx-=rv*nx*.5;b.vy-=rv*ny*.5}}}
+    for(const f of snow){if(agit>0){const dx=f.x-CX,dy=f.y-CY;f.vx+=-dy*.012+(Math.random()-.5)*.15;f.vy+=dx*.012+(Math.random()-.5)*.15}
+      f.vx*=.95;f.vy=f.vy*.95+.006;f.x+=f.vx;f.y+=f.vy;if(!inG(f.x,f.y,R-2.5)){if(f.y>CY){f.x=CX+(Math.random()*2-1)*R*.7;f.y=CY-R*.75+Math.random()*4;f.vx=0;f.vy=.03}else{f.x=CX+(f.x-CX)*.9;f.y=CY+(f.y-CY)*.9}}}
+    if(agit>0)agit--;
+    if(knobT>0){knob+=Math.PI*2/54;knobT--}
+    if(drop){drop.vy+=.25;drop.x+=drop.vx;drop.y+=drop.vy;if(drop.y>98){drop.y=98;drop.vy*=-.45;drop.vx*=.7;if(Math.abs(drop.vy)<.6)drop.vy=0}}
+  }
+  function draw(){
+    g.clearRect(0,0,W,H);g.drawImage(back,0,0);
+    g.save();g.beginPath();g.arc(CX,CY,R-1.3,0,Math.PI*2);g.clip();
+    for(const c of [...caps].sort((a,b)=>a.y-b.y))g.drawImage(capSprite(c.c),Math.round(c.x-5.5),Math.round(c.y-5.5));
+    for(const f of snow){const X=Math.round(f.x),Y=Math.round(f.y);g.fillStyle='rgba(60,100,150,.35)';g.fillRect(X,Y+1,1,1);g.fillStyle='#ffffff';g.fillRect(X,Y,1,1)}
+    g.restore();g.drawImage(front,0,0);
+    // 손잡이
+    const kx=30,ky=91;for(let y=-8;y<=8;y++)for(let x=-8;x<=8;x++){const d=Math.hypot(x,y);if(d>7.6)continue;const t=(x+y)/14+.5;
+      g.fillStyle=d>6.5?'#2b2118':t<.35?'#ffe27a':t<.7?'#f2c230':'#b8860b';g.fillRect(kx+x,ky+y,1,1)}
+    const ca=Math.cos(knob),sa=Math.sin(knob);for(let y=-7;y<=7;y++)for(let x=-7;x<=7;x++){const p=x*ca+y*sa,q=-x*sa+y*ca;
+      if(Math.abs(q)<=1.6&&Math.abs(p)<=6.6){g.fillStyle=Math.abs(q)>1.0||Math.abs(p)>5.8?'#5c1019':(q<0?'#f06a72':'#d6303a');g.fillRect(kx+x,ky+y,1,1)}}
+    g.fillStyle='#2b2118';g.fillRect(kx-1,ky-1,2,2);
+    if(drop)g.drawImage(capSprite(drop.c),Math.round(drop.x-5.5),Math.round(drop.y-5.5));
+  }
+  for(let i=0;i<240;i++)step();
+  (function loop(){if(!alive)return;if(!document.body.contains(cv)){alive=false;return}step();draw();raf=requestAnimationFrame(loop)})();
+  return {
+    spin(col){agit=50;knobT=54;drop=null;setTimeout(()=>{drop={x:57,y:90,vx:.15,vy:.4,c:col}},950)},
+    stop(){alive=false;cancelAnimationFrame(raf)}
+  };
+}
+
 /* ===================================================================
    학생 화면
    =================================================================== */
@@ -342,7 +430,7 @@ function StudentApp(root, opts={}){
   let S = LS.get('xtree-stu',{room:'',nick:''});
   if(q.get('room')) S.room=q.get('room');
   if(opts.room) S.room=S.room||opts.room;
-  let topic=null, spinsLeft=3, px=BLANK, undo=[], tool='pen', color='R', underlay=false, exIdx=0, editId=null, unsub=null, lastTopic=null, book=[];
+  let machine=null, topic=null, spinsLeft=3, px=BLANK, undo=[], tool='pen', color='R', underlay=false, exIdx=0, editId=null, unsub=null, lastTopic=null, book=[];
   const bookKey=()=>`xtree-book-${S.room}-${S.nick}`;
   const loadBook=()=>{book=LS.get(bookKey(),[])};
   const saveBook=()=>LS.set(bookKey(),book);
@@ -372,51 +460,27 @@ function StudentApp(root, opts={}){
   }
 
   /* 2. 뽑기 */
-  function machineSVG(){
-    const caps=[[64,118,'#2f9e4f'],[88,124,'#d6303a'],[112,120,'#2f9e4f'],[136,116,'#d6303a'],[76,100,'#d6303a'],[100,104,'#f2c230'],[124,98,'#2f9e4f'],
-      [60,94,'#2f9e4f'],[142,94,'#d6303a'],[90,82,'#2f9e4f'],[114,78,'#d6303a'],[70,72,'#d6303a'],[132,72,'#2f9e4f'],[100,60,'#2f9e4f']];
-    return `<svg viewBox="0 0 200 270" shape-rendering="crispEdges">
-      <defs><clipPath id="glob"><circle cx="100" cy="88" r="56"/></clipPath></defs>
-      <rect x="40" y="258" width="120" height="8" fill="#0005"/>
-      <rect x="88" y="6" width="24" height="12" fill="#f2c230" stroke="#2b2118" stroke-width="4"/>
-      <rect x="62" y="16" width="76" height="16" fill="#d6303a" stroke="#2b2118" stroke-width="4"/>
-      <circle cx="100" cy="88" r="60" fill="#d8eef8" stroke="#2b2118" stroke-width="6"/>
-      <g clip-path="url(#glob)"><g id="caps">${caps.map(([x,y,c])=>`<circle cx="${x}" cy="${y}" r="11" fill="${c}" stroke="#2b2118" stroke-width="3"/><path d="M${x-11} ${y}A11 11 0 0 1 ${x+11} ${y}Z" fill="#fff"/><circle cx="${x}" cy="${y}" r="11" fill="none" stroke="#2b2118" stroke-width="3"/>`).join('')}</g></g>
-      <rect x="66" y="50" width="10" height="10" fill="#fff" opacity=".85"/><rect x="58" y="64" width="6" height="14" fill="#fff" opacity=".7"/>
-      <rect x="52" y="146" width="96" height="14" fill="#f2c230" stroke="#2b2118" stroke-width="4"/>
-      <rect x="38" y="158" width="124" height="84" fill="#1b5e3a" stroke="#2b2118" stroke-width="6"/>
-      <rect x="44" y="164" width="112" height="6" fill="#2f9e4f"/>
-      <rect x="60" y="176" width="80" height="18" fill="#f6efe0" stroke="#2b2118" stroke-width="3"/>
-      <text x="100" y="190" text-anchor="middle" font-size="12" font-family="Galmuri11" fill="#2b2118">주제 뽑기</text>
-      <g id="handle"><circle cx="82" cy="216" r="15" fill="#f2c230" stroke="#2b2118" stroke-width="4"/><rect x="68" y="212" width="28" height="8" fill="#d6303a" stroke="#2b2118" stroke-width="2"/></g>
-      <rect x="116" y="204" width="32" height="30" fill="#2b2118"/><rect x="120" y="208" width="24" height="22" fill="#0b0f20"/>
-      <rect x="30" y="240" width="140" height="16" fill="#8e1f2c" stroke="#2b2118" stroke-width="4"/>
-      <rect x="60" y="246" width="6" height="4" fill="#f2c230"/><rect x="134" y="246" width="6" height="4" fill="#f2c230"/>
-      <g id="dropCap"><circle cx="132" cy="236" r="12" fill="#2f9e4f" stroke="#2b2118" stroke-width="3"/><path d="M120 236A12 12 0 0 1 144 236Z" fill="#fff" stroke="#2b2118" stroke-width="3"/></g>
-    </svg>`;
-  }
   function coinsHTML(){return `<div class="coins">남은 뽑기 ${[0,1,2].map(i=>`<i class="coin ${i<spinsLeft?'':'used'}"></i>`).join('')}</div>`}
   function gachaView(){
     if(unsub){unsub();unsub=null}
     root.innerHTML=`<div class="stu">${head('기계를 돌려 그릴 주제를 뽑아요')}
       <div class="who"><b>${esc(S.nick)}</b> · 방 ${esc(S.room)} <a href="#" id="chg" style="color:#c9d2f0;margin-left:6px">바꾸기</a>${book.length?' · <a href="#" id="toBook" style="color:#c9d2f0">📒 내 그림첩</a>':''}</div>
-      <div class="gacha-wrap" id="gw">${machineSVG()}</div>
+      <div class="gacha-wrap" id="gw"><canvas id="gmc"></canvas></div>
       ${coinsHTML()}
       <p class="muted" style="color:#c9d2f0;text-align:center">초록 캡슐은 기본 주제, 빨강 캡슐은 상상 주제예요.<br>마음에 안 들면 두 번까지 다시 뽑을 수 있어요.</p>
       <button class="btn big red spinBtn" id="spin">돌리기!</button></div>`;
     $('#chg',root).onclick=e=>{e.preventDefault();joinView()};
     if(book.length)$('#toBook',root).onclick=e=>{e.preventDefault();bookView()};
     $('#spin',root).onclick=spin;
+    if(machine)machine.stop();machine=SnowGlobeMachine($('#gmc',root));
   }
   function pickTopic(){let t;do{t=TOPICS[Math.random()*TOPICS.length|0]}while(lastTopic&&t.n===lastTopic.n);return t}
   function spin(){
     if(spinsLeft<=0)return;
     const btn=$('#spin',root);btn.disabled=true;
     const t=pickTopic();lastTopic=t;spinsLeft--;
-    const gw=$('#gw',root);gw.classList.remove('spinning','dropping');void gw.offsetWidth;
-    gw.querySelector('#dropCap circle').setAttribute('fill',LV_COLOR[t.lv]);const cn=root.querySelector('.coins');if(cn)cn.outerHTML=coinsHTML();
-    gw.classList.add('spinning');SFX.spin();
-    setTimeout(()=>gw.classList.add('dropping'),850);
+    const cn=root.querySelector('.coins');if(cn)cn.outerHTML=coinsHTML();
+    machine.spin(LV_COLOR[t.lv]);SFX.spin();setTimeout(()=>beep([[220,.05,'triangle'],[180,.05,'triangle'],[260,.08,'triangle']]),1100);
     setTimeout(()=>showReveal(t),1900);
     Store.push(`rooms/${S.room}/draws`,{nick:S.nick,topic:t.n,lv:t.lv,ts:Date.now()});
   }
