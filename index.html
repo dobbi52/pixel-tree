@@ -439,7 +439,7 @@ function StudentApp(root, opts={}){
   const bookKey=()=>`xtree-book-${S.room}-${S.nick}`;
   const loadBook=()=>{book=LS.get(bookKey(),[])};
   const saveBook=()=>LS.set(bookKey(),book);
-  const BOOK_MAX=3;
+  const BOOK_MAX=30;
 
   function save(){LS.set('xtree-stu',{room:S.room,nick:S.nick})}
   function home(){loadBook();if(book.length)bookView();else{spinsLeft=3;gachaView()}}
@@ -596,11 +596,11 @@ function StudentApp(root, opts={}){
       <button class="btn big red" id="more"></button><div id="wpWrap"></div></div></div>`;
     let pend={},meta={},prev=null;
     const draw=()=>{
-      const per=meta.perPerson||1;
+      const per=meta.perPerson==null?1:meta.perPerson;
       const mine=Object.entries(pend).filter(([,v])=>v.nick===S.nick&&(v.status==='pending'||v.status==='approved'));
-      const used=mine.length,left=Math.max(0,per-used);
-      $('#bn',root).textContent=`(${book.length}/${BOOK_MAX})`;
-      $('#quota',root).textContent=`걸 수 있는 장식 ${left}개 남음`;
+      const used=mine.length,left=per===0?Infinity:Math.max(0,per-used);
+      $('#bn',root).textContent=`(${book.length}개)`;
+      $('#quota',root).textContent=per===0?'장식 개수 제한 없음':`걸 수 있는 장식 ${left}개 남음`;
       const list=$('#bookList',root);list.innerHTML='';
       if(!book.length)list.innerHTML='<p class="muted">아직 그린 그림이 없어요.</p>';
       book.forEach(it=>{
@@ -623,7 +623,7 @@ function StudentApp(root, opts={}){
         list.appendChild(row);
       });
       prev=Object.fromEntries(Object.entries(pend).map(([k,v])=>[k,v.status]));
-      const more=$('#more',root);more.textContent=book.length>=BOOK_MAX?'그림첩이 가득 찼어요':`✏️ 하나 더 그리기 (${book.length}/${BOOK_MAX})`;more.disabled=book.length>=BOOK_MAX;
+      const more=$('#more',root);more.textContent=book.length>=BOOK_MAX?'그림첩이 가득 찼어요':'✏️ 하나 더 그리기';more.disabled=book.length>=BOOK_MAX;
       more.onclick=()=>{spinsLeft=3;lastTopic=null;gachaView()};
       const wp=$('#wpWrap',root);wp.innerHTML='';if(used>0&&mine.some(([,v])=>v.status==='approved')){const w=h(`<button class="btn white">🖼️ 우리 반 트리 배경화면 받기</button>`);w.onclick=()=>wallpaperDialog(S.room);wp.appendChild(w)}
     };
@@ -634,7 +634,7 @@ function StudentApp(root, opts={}){
   async function send(it){
     const [pend,meta]=await Promise.all([Store.get(`rooms/${S.room}/pending`),Store.get(`rooms/${S.room}/meta`)]);
     const used=Object.values(pend||{}).filter(v=>v.nick===S.nick&&(v.status==='pending'||v.status==='approved')).length;
-    if(used>=((meta&&meta.perPerson)||1))return toast('걸 수 있는 장식을 다 썼어요');
+    const per=meta&&meta.perPerson!=null?meta.perPerson:1;if(per!==0&&used>=per)return toast('걸 수 있는 장식을 다 썼어요');
     if(!(await ask(`「${it.topic}」 그림을 트리에 걸까요? 선생님이 확인한 뒤에 걸려요.`)))return;
     const id=Store.push(`rooms/${S.room}/pending`,{nick:S.nick,topic:it.topic,lv:it.lv,px:it.px,ts:Date.now(),status:'pending'});
     loadBook();const b=book.find(x=>x.id===it.id);if(b){b.sentId=id;saveBook()}SFX.send();
@@ -942,7 +942,7 @@ function TeacherApp(root, opts={}){
       <div class="panel" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 12px;margin-bottom:12px">
         <span style="font-size:14px">배경화면 문구</span><input class="field" id="cap" maxlength="40" style="flex:1;min-width:180px;font-size:15px;padding:7px 10px">
         <button class="btn small" id="capSave">저장</button>
-        <span style="font-size:14px;margin-left:8px">한 사람당 장식</span><select class="field" id="per" style="width:auto;font-size:15px;padding:6px 8px"><option value="1">1개</option><option value="2">2개</option><option value="3">3개</option></select>
+        <span style="font-size:14px;margin-left:8px">한 사람당 장식</span><select class="field" id="per" style="width:auto;font-size:15px;padding:6px 8px"><option value="1">1개</option><option value="2">2개</option><option value="3">3개</option><option value="5">5개</option><option value="10">10개</option><option value="0">제한 없음</option></select>
         <label style="font-size:14px;margin-left:8px;display:flex;align-items:center;gap:6px"><input type="checkbox" id="freeOk" style="width:20px;height:20px"> 자유 그리기 허용</label></div>
       <div class="tabs"><button class="btn small white tab" data-t="pend">승인 대기 <span id="pc">0</span></button>
       <button class="btn small white tab" data-t="orn">트리에 걸린 장식 <span id="oc">0</span></button>
@@ -952,7 +952,7 @@ function TeacherApp(root, opts={}){
     if(Store.demo)$('#fake',root).onclick=fake;
     $('#wp',root).onclick=()=>wallpaperDialog(room);
     Store.get(`rooms/${room}/meta/caption`).then(v=>{$('#cap',root).value=v==null?DEFAULT_CAPTION:v});
-    Store.get(`rooms/${room}/meta/perPerson`).then(v=>{$('#per',root).value=String(v||1)});
+    Store.get(`rooms/${room}/meta/perPerson`).then(v=>{$('#per',root).value=String(v==null?1:v)});
     Store.get(`rooms/${room}/meta/freeDraw`).then(v=>{$('#freeOk',root).checked=v!==false});
     $('#freeOk',root).onchange=()=>{Store.set(`rooms/${room}/meta/freeDraw`,$('#freeOk',root).checked);toast($('#freeOk',root).checked?'자유 그리기를 켰어요':'자유 그리기를 껐어요')};
     $('#per',root).onchange=()=>{Store.set(`rooms/${room}/meta/perPerson`,+$('#per',root).value);toast('저장했어요')};
