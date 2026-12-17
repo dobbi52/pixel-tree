@@ -767,11 +767,15 @@ function drawStar(cv){const N=26;cv.width=cv.height=N;const g=cv.getContext('2d'
 function treeSlots(n){
   const fits=(cx,cy,r)=>{for(const[dx,dy]of[[0,0],[-r,0],[r,0],[0,-r],[0,r],[-.7*r,.7*r],[.7*r,.7*r],[-.7*r,-.7*r],[.7*r,-.7*r]]){const y=cy*TREE_H+dy*TREE_W,x=(cx+dx)*TREE_W;const hw=treeHalf(y);if(hw<0||Math.abs(x-30)>hw-.8)return false}return cy*TREE_H+r*TREE_W<62.5&&cy*TREE_H-r*TREE_W>12};
   const need=Math.ceil(n*1.1),K=TREE_H/TREE_W;let best=null;
-  for(let d=0.22;d>0.04;d-=0.004){const rnd=seeded(11);const pts=[];
-    for(let a=0;a<5000&&pts.length<need;a++){const cx=rnd(),cy=.12+rnd()*.78;if(!fits(cx,cy,d*.42))continue;
+  const tries=Math.max(5000,need*70);
+  for(let d=Math.min(.22,Math.sqrt(.45/Math.max(need,1)));d>0.012;d*=.97){const rnd=seeded(11);const pts=[];
+    for(let a=0;a<tries&&pts.length<need;a++){const cx=rnd(),cy=.12+rnd()*.78;if(!fits(cx,cy,d*.42))continue;
       if(pts.every(p=>(p.x-cx)**2+((p.y-cy)*K)**2>=d*d))pts.push({x:cx,y:cy,rot:(rnd()*2-1)*9,sc:.9+rnd()*.2,dl:-(rnd()*4).toFixed(2),du:(3+rnd()*2).toFixed(2)})}
     if(pts.length>=need){best={pts,size:d*.86};break}}
-  if(!best)best={pts:[{x:.5,y:.5,rot:0,sc:1,dl:0,du:4}],size:.05};
+  if(!best){// 마지막 방법: 촘촘한 격자에서 고르게 고르기
+    const rnd=seeded(5);let pts=[];for(let st=.06;st>.008&&pts.length<need;st*=.9){pts=[];let row=0;for(let cy=.13;cy<.9;cy+=st/K){const off=(row++%2)*st/2;for(let cx=off;cx<1;cx+=st)if(fits(cx,cy,st*.4))pts.push({x:cx,y:cy,rot:(rnd()*2-1)*9,sc:.9+rnd()*.2,dl:-(rnd()*4).toFixed(2),du:(3+rnd()*2).toFixed(2)})}best={pts,size:st*.86}}
+    for(let i=pts.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[pts[i],pts[j]]=[pts[j],pts[i]]}
+    if(!pts.length)best={pts:[{x:.5,y:.5,rot:0,sc:1,dl:0,du:4}],size:.05}}
   return {pts:best.pts,size:Math.min(best.size,.15)};
 }
 
@@ -843,7 +847,7 @@ function TvApp(root, opts={}){
     document.body.appendChild(m);
     $('#m1',m).onclick=()=>{m.remove();if(opts.onTeacher)return opts.onTeacher();window.open(`${base}?mode=teacher#room=${room}&pin=${meta.pin}`,'_blank')};
     $('#m2',m).onclick=()=>{m.remove();document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{})};
-    $('#m3',m).onclick=async()=>{m.remove();const n=await ask('목표 장식 개수',meta.goal);if(n&&+n>=1)Store.update(`rooms/${room}/meta`,{goal:Math.min(200,+n)})};
+    $('#m3',m).onclick=async()=>{m.remove();const n=await ask('목표 장식 개수 (5~300)',meta.goal);if(n==null)return;const v=parseInt(String(n).replace(/\D/g,''),10);if(!v||v<1)return toast('숫자로 넣어 주세요');Store.update(`rooms/${room}/meta`,{goal:Math.max(5,Math.min(300,v))});toast(`목표를 ${Math.max(5,Math.min(300,v))}개로 바꿨어요`)};
     $('#m6',m).onclick=()=>{m.remove();wallpaperDialog(room)};
     $('#m5',m).onclick=()=>{m.remove();sound=!sound};
     $('#m4',m).onclick=()=>{m.remove();setupView()};
